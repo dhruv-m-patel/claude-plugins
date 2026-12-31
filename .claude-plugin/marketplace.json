@@ -1,0 +1,19 @@
+{
+  "name": "dhruv-m-patel",
+  "description": "Personal Claude Code plugins: writing styles and engineering working rules.",
+  "owner": {
+    "name": "Dhruv Patel"
+  },
+  "plugins": [
+    {
+      "name": "writing-styles",
+      "source": "./plugins/writing-styles",
+      "description": "Writing-style skills for Claude: concise chat replies and distilled, rule-form guidance."
+    },
+    {
+      "name": "code-contracts",
+      "source": "./plugins/code-contracts",
+      "description": "Engineering working rules for Claude: repo conformance, surgical changes, commits, research, tests and verification."
+    }
+  ]
+}
