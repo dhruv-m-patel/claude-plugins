@@ -62,29 +62,56 @@ Read from each `daily` row: `date`, `totalCost`, `totalTokens`, `inputTokens`, `
 curl -s http://localhost:3456/api/data > "$TMPDIR/claude-spend.json"
 ```
 
-Use `sessions[]`: `sessionId`, `project`, `date`, `firstPrompt`, `model`, `queryCount`, `cost`, `totalTokens`, and `queries[].{cost,tools}`. Filter to the period by `date`.
+Use `sessions[]`: `sessionId`, `project`, `date`, `firstPrompt`, `model`, `queryCount`, `cost`, `totalTokens`, and `queries[].{userPrompt,userTimestamp,assistantTimestamp,model,cost,totalTokens,tools}`.
 
 - Treat the file as private: it holds the user's prompts. Keep it in the temp directory and delete it when the report is done.
 - Quote a prompt in the report only when it explains a finding, and shorten it.
-- Expect claude-spend totals to differ from ccusage totals. Report both and name the gap; do not force them to match.
+
+Assign cost to the period by query, not by session:
+
+- Convert each query's `assistantTimestamp` (or `userTimestamp` if absent) to the user's timezone and count the query in the period it falls in.
+- Never filter by the session's `date`: it is the start date, and a session that runs for days is then counted whole in the wrong period.
+- Count a session in a period when at least one of its queries falls there, with only those queries' cost and tokens.
+
+Separate automated sessions before counting or scoring:
+
+- Mark a session automated when its first prompt starts with `<scheduled-task`, or when the same first prompt repeats across many sessions of one or two queries (memory observers, payload condensers, other hooks).
+- Report automated sessions as one line: count and cost.
+- Leave them out of sessions per day, queries per session, work types, and prompt scores.
+
+Reconcile the two tools before trusting either:
+
+- Compare period cost, total tokens, and cost per 1M tokens per model between ccusage and claude-spend.
+- Expect a gap in either direction, and it can exceed 2x: the tools count tokens and price models differently.
+- Use ccusage for every headline figure. Use claude-spend only for shares and ratios within its own data.
+- Report the gap with both numbers. Say "cause not shown by the data" unless the per-model comparison shows it.
+- Never scale, average, or adjust one tool's figures to match the other.
 
 ## 5. Classify and score sessions
 
 Work type, from `firstPrompt` and `project`:
 
-| Work type     | Signals                                            |
-| ------------- | -------------------------------------------------- |
-| Feature       | "implement", "add", "build", a feature or page name |
-| Bug, incident | "fix", "error", "failing", "not working", "why did" |
-| Migration     | "migrate", "upgrade", "merge", "rebase"            |
-| Refactor      | "refactor", "optimize", "clean up", "speed up"     |
-| Documentation | "document", "write up", "readme", "wiki"           |
-| Tooling       | "install", "configure", "plugin", "hook", "setup"  |
-| Other         | None of the above. Do not force a fit.             |
+| Work type     | Signals                                              |
+| ------------- | ---------------------------------------------------- |
+| Feature       | "implement", "add", "build", a feature or page name  |
+| Bug, incident | "fix", "error", "failing", "not working", "alert"    |
+| Migration     | "migrate", "upgrade", "merge", "rebase"              |
+| Refactor      | "refactor", "optimize", "clean up", "speed up"       |
+| Ops, config   | "rotate", "credentials", "config", "deploy", "keys"  |
+| Research      | "analyze", "investigate", "estimate", "understand"   |
+| Documentation | "document", "write up", "readme", "wiki"             |
+| Tooling       | "install", "configure", "plugin", "hook", "setup"    |
+| Other         | None of the above. Do not force a fit.               |
+
+Classify from the first substantive prompt, defined under prompt quality below. A branch name in a `/rename` command is a usable signal when nothing else is.
 
 Value density per work type: `cost / (totalTokens / 1,000,000)`. Compare the same work type across periods; a jump in one type points at a runaway session or a costlier model.
 
-Prompt quality, scored on `firstPrompt`:
+Prompt quality, scored on the first substantive prompt:
+
+- If `firstPrompt` is a slash command (`/rename ...`, `<command-name>` markup) or empty, use the first `queries[].userPrompt` that is the user's own sentence.
+- If no such prompt exists, mark the session unscorable. Never score a command as a vague prompt.
+- Report the share of period cost that sits in unscorable sessions.
 
 | Score | Meaning                                              |
 | ----- | ---------------------------------------------------- |
@@ -95,12 +122,14 @@ Prompt quality, scored on `firstPrompt`:
 | 5     | Context, goal, and explicit scope or done-condition  |
 
 - Score the prompt text, not the session's cost.
-- Report mean score per period and the share of cost that came from score-1 sessions.
-- State that scores are your judgment of the first prompt only.
+- Report mean score per period with the number of sessions scored, and the share of cost that came from score-1 sessions.
+- State that scores are your judgment of one prompt per session.
 
 ## 6. Find anomalies
 
 - Session cost above 10 times the period's mean session cost.
+- Cost concentration: the share of period cost in the four costliest sessions. Flag it above 50%.
+- Sessions whose queries span more than two calendar days.
 - Sessions with a `queryCount` far above the period's median.
 - A day whose cost is more than double the period's daily mean.
 - A shift in model mix between periods: name the model and the cost it added or removed.
@@ -121,6 +150,8 @@ Lead with the answer to what the user asked. Then include only sections that hav
 7. Recommendations: at most five, each tied to a number above.
 
 - Give every number with its period and its source tool.
+- Call dollar figures estimates. They are API-equivalent costs from local logs, not an invoice, and a subscription plan is not billed this way.
+- If a model in the data is newer than the installed ccusage release, say its pricing is unverified and give the installed version.
 - Keep the report in chat unless the user asks for a file or a page.
 - Ask where to publish before writing anywhere outside the conversation. Never assume a wiki space, page, or channel.
 
@@ -128,7 +159,10 @@ Lead with the answer to what the user asked. Then include only sections that hav
 
 - Both periods use the same timezone and method.
 - Model costs sum to the daily totals.
-- Work-type costs sum to the claude-spend period total.
+- Work-type and automated costs sum to the claude-spend period total.
+- claude-spend cost was assigned by query time, not session start date.
+- No headline figure comes from claude-spend, and the gap between the tools is stated with both numbers.
+- Unscorable and automated sessions are reported, not silently dropped.
 - Partial periods are labelled partial.
 - The temp file is deleted, and any `claude-spend` process you started is stopped.
 - Every recommendation cites a figure from the report.
