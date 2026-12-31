@@ -1,0 +1,25 @@
+name: validate
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # CLI version is pinned: a newer validator can add warnings, and --strict
+      # would then fail the build with no change in this repo.
+      - name: Validate Claude plugins
+        run: |
+          npx -y @anthropic-ai/claude-code@2.1.352 plugin validate . --strict
+          for plugin in plugins/*/; do
+            npx -y @anthropic-ai/claude-code@2.1.352 plugin validate "$plugin" --strict --profile directory
+          done
