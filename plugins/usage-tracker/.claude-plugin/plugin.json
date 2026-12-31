@@ -1,0 +1,11 @@
+{
+  "name": "usage-tracker",
+  "version": "1.0.0",
+  "description": "Claude Code usage reports: cost and token trends, model mix, cache use, work-type breakdown and prompt quality.",
+  "author": {
+    "name": "Dhruv Patel"
+  },
+  "repository": "https://github.com/dhruv-m-patel/claude-plugins",
+  "license": "MIT",
+  "keywords": ["skills", "usage", "cost", "tokens", "ccusage"]
+}
